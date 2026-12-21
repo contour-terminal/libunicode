@@ -176,6 +176,13 @@ class UcdParser
     /// DerivedName entries (codepoint -> name).
     [[nodiscard]] auto const& derivedNames() const noexcept { return _derivedNames; }
 
+    /// Bidi_Class ranges (short value names), in the order they apply: the file's @missing defaults
+    /// first, then its explicit assignments, each of which overrides what came before it.
+    [[nodiscard]] auto const& bidiClasses() const noexcept { return _bidiClasses; }
+
+    /// Joining_Type ranges (short value names), in the order they apply, as bidiClasses().
+    [[nodiscard]] auto const& joiningTypes() const noexcept { return _joiningTypes; }
+
   private:
     void loadPropertyValueAliases();
     void loadGeneralCategory();
@@ -203,9 +210,14 @@ class UcdParser
     // For multistage tables
     void loadDerivedAge();
     void loadDerivedNames();
+    void loadBidiClasses();
+    void loadJoiningTypes();
 
     // Helper: parse a standard UCD file into PropertyRange list
     [[nodiscard]] std::vector<PropertyRange> loadGenericProperties(std::string const& filename) const;
+
+    // Helper: parse a UCD file's @missing defaults and its explicit assignments, in that order
+    [[nodiscard]] std::vector<PropertyRange> loadPropertiesWithDefaults(std::string const& filename) const;
 
     // Helper: parse a UCD file grouped by section header
     [[nodiscard]] std::map<std::string, std::vector<PropertyRange>> loadGroupedProperties(std::string const& filename,
@@ -284,6 +296,8 @@ class UcdParser
     std::vector<PropertyRange> _ageRanges;
     std::vector<PropertyRange> _derivedCorePropertiesRanges;
     std::vector<std::pair<char32_t, std::string>> _derivedNames;
+    std::vector<PropertyRange> _bidiClasses;
+    std::vector<PropertyRange> _joiningTypes;
 };
 
 } // namespace tablegen

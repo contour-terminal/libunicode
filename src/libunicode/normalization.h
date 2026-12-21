@@ -89,12 +89,17 @@ enum class Quick_Check_Result : uint8_t
 // ============================================================================
 
 /// Normalizes a UTF-32 string to the specified normalization form.
+///
+/// Canonical ordering is an insertion sort, so the cost is quadratic in the length of a run of
+/// combining marks (linear otherwise). Bound untrusted input before calling.
 [[nodiscard]] std::u32string normalize(std::u32string_view text, Normalization_Form form);
 
 /// Normalizes a UTF-8 string to the specified normalization form.
+/// Quadratic in the length of a run of combining marks, as the UTF-32 overload.
 [[nodiscard]] std::string normalize(std::string_view text, Normalization_Form form);
 
 /// Normalizes a UTF-32 string to NFC.
+/// Quadratic in the length of a run of combining marks; see normalize().
 [[nodiscard]] inline std::u32string to_nfc(std::u32string_view text)
 {
     return normalize(text, Normalization_Form::NFC);
@@ -119,6 +124,7 @@ enum class Quick_Check_Result : uint8_t
 }
 
 /// Normalizes a UTF-8 string to NFC.
+/// Quadratic in the length of a run of combining marks; see normalize().
 [[nodiscard]] inline std::string to_nfc(std::string_view text)
 {
     return normalize(text, Normalization_Form::NFC);

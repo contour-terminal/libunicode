@@ -10,6 +10,47 @@ function(ExtractZipArchive ZIP_FILE OUTPUT_DIR)
     endif()
 endfunction()
 
+# Downloads URL to FILE unless FILE is there already, and checks FILE's SHA-256 either way against the
+# value of the cache variable named SHA256_VAR.
+#
+# Sets RESULT_VAR to TRUE when FILE is present with the expected hash, and to FALSE when it is absent
+# and could not be downloaded (no network, say); whether that is fatal is the caller's. A file whose
+# hash is wrong is always fatal: a fresh download (FILE.part) is removed first, but a FILE that was
+# there already is left alone -- it may be the user's -- and the message says what to do about it.
+function(LibunicodeDownloadVerified URL FILE SHA256_VAR RESULT_VAR)
+    set(_expected "${${SHA256_VAR}}")
+    set(_file "${FILE}")
+    if(NOT EXISTS "${FILE}")
+        set(_file "${FILE}.part")
+        file(DOWNLOAD "${URL}" "${_file}" TIMEOUT ${LIBUNICODE_DOWNLOAD_TIMEOUT} STATUS _status)
+        list(GET _status 0 _code)
+        if(NOT _code EQUAL 0)
+            list(GET _status 1 _message)
+            file(REMOVE "${_file}")
+            message(WARNING "[libunicode] Could not download ${URL}: ${_message}")
+            set(${RESULT_VAR} FALSE PARENT_SCOPE)
+            return()
+        endif()
+    endif()
+    file(SHA256 "${_file}" _actual)
+    if(NOT _actual STREQUAL _expected)
+        if(_file STREQUAL FILE)
+            message(FATAL_ERROR
+                "[libunicode] ${FILE} has SHA-256 ${_actual}, expected ${_expected}. "
+                "Replace it with the file from ${URL} (or delete it to download it again), or, if it is "
+                "the intended file, configure with -D${SHA256_VAR}=${_actual}.")
+        endif()
+        file(REMOVE "${_file}")
+        message(FATAL_ERROR
+            "[libunicode] ${URL} downloaded with SHA-256 ${_actual}, expected ${_expected}; the "
+            "download was discarded. If the published file is meant to differ, set ${SHA256_VAR}.")
+    endif()
+    if(NOT _file STREQUAL FILE)
+        file(RENAME "${_file}" "${FILE}")
+    endif()
+    set(${RESULT_VAR} TRUE PARENT_SCOPE)
+endfunction()
+
 # Check whether all auto-generated source files already exist.
 # When they do, skip UCD download and the code-generation pipeline.
 set(_LIBUNICODE_GENERATED_FILES
@@ -22,6 +63,8 @@ set(_LIBUNICODE_GENERATED_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/codepoint_properties_data.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/codepoint_properties_data.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/codepoint_properties_names.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/idna_mapping_data.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/idna_mapping_data.cpp"
 )
 
 set(LIBUNICODE_HAS_PREGENERATED_FILES TRUE)
@@ -76,11 +119,47 @@ endif()
 if(LIBUNICODE_HAS_PREGENERATED_FILES)
     message(STATUS "[libunicode] All generated source files found; skipping UCD download and code generation.")
 else()
+    # The UCD and the IDNA Mapping Table are both needed to generate the tables, so each one that is
+    # neither on disk nor downloadable fails the configure the same way: with a message naming the
+    # cache variable that points at a local copy.
     if(NOT IS_DIRECTORY "${LIBUNICODE_UCD_DIR}")
         if(NOT EXISTS "${LIBUNICODE_UCD_ZIP_FILE}")
-            file(DOWNLOAD ${LIBUNICODE_UCD_ZIP_DOWNLOAD_URL} ${LIBUNICODE_UCD_ZIP_FILE} SHOW_PROGRESS STATUS LIBUNICODE_UCD_ZIP_DOWNLOAD_STATUS EXPECTED_MD5 ${LIBUNICODE_UCD_MD5})
+            file(DOWNLOAD ${LIBUNICODE_UCD_ZIP_DOWNLOAD_URL} ${LIBUNICODE_UCD_ZIP_FILE} SHOW_PROGRESS
+                 TIMEOUT ${LIBUNICODE_DOWNLOAD_TIMEOUT}
+                 STATUS LIBUNICODE_UCD_ZIP_DOWNLOAD_STATUS EXPECTED_MD5 ${LIBUNICODE_UCD_MD5})
+            list(GET LIBUNICODE_UCD_ZIP_DOWNLOAD_STATUS 0 _code)
+            if(NOT _code EQUAL 0)
+                list(GET LIBUNICODE_UCD_ZIP_DOWNLOAD_STATUS 1 _message)
+                file(REMOVE "${LIBUNICODE_UCD_ZIP_FILE}")
+                message(FATAL_ERROR
+                    "[libunicode] Could not download ${LIBUNICODE_UCD_ZIP_DOWNLOAD_URL}: ${_message}. "
+                    "The UCD is required to generate the tables; set LIBUNICODE_UCD_DIR to an extracted copy.")
+            endif()
         endif()
         ExtractZipArchive("${LIBUNICODE_UCD_ZIP_FILE}" "${LIBUNICODE_UCD_DIR}")
+    endif()
+    set(LIBUNICODE_IDNA_MAPPING_TABLE "${LIBUNICODE_IDNA_DIR}/IdnaMappingTable.txt")
+    LibunicodeDownloadVerified("${LIBUNICODE_IDNA_DOWNLOAD_URL}/IdnaMappingTable.txt"
+                               "${LIBUNICODE_IDNA_MAPPING_TABLE}"
+                               LIBUNICODE_IDNA_MAPPING_TABLE_SHA256
+                               _LIBUNICODE_HAVE_IDNA_MAPPING_TABLE)
+    if(NOT _LIBUNICODE_HAVE_IDNA_MAPPING_TABLE)
+        message(FATAL_ERROR
+            "[libunicode] IdnaMappingTable.txt is required to generate the IDNA tables; set "
+            "LIBUNICODE_IDNA_DIR to a directory holding a copy.")
+    endif()
+endif()
+
+# The UTS #46 conformance test reads IdnaTestV2.txt. Without it (no network at configure time) the
+# test is skipped with a message rather than failing the build.
+set(LIBUNICODE_IDNA_TEST_FILE "")
+if(LIBUNICODE_TESTING)
+    LibunicodeDownloadVerified("${LIBUNICODE_IDNA_DOWNLOAD_URL}/IdnaTestV2.txt"
+                               "${LIBUNICODE_IDNA_DIR}/IdnaTestV2.txt"
+                               LIBUNICODE_IDNA_TEST_SHA256
+                               _LIBUNICODE_HAVE_IDNA_TEST)
+    if(_LIBUNICODE_HAVE_IDNA_TEST)
+        set(LIBUNICODE_IDNA_TEST_FILE "${LIBUNICODE_IDNA_DIR}/IdnaTestV2.txt")
     endif()
 endif()
 
@@ -129,6 +208,7 @@ if(LIBUNICODE_NEEDS_TABLEGEN)
         tablegen/ucd_api_generator.cpp
         tablegen/case_norm_generator.cpp
         tablegen/multistage_generator.cpp
+        tablegen/idna_generator.cpp
     )
     set_target_properties(unicode_tablegen PROPERTIES CMAKE_BUILD_TYPE Release)
     target_compile_definitions(unicode_tablegen PRIVATE LIBUNICODE_UCD_VERSION="${LIBUNICODE_UCD_VERSION}")
@@ -140,6 +220,7 @@ if(LIBUNICODE_NEEDS_TABLEGEN)
             "${LIBUNICODE_UCD_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}"
             "unicode::precompiled"
+            "${LIBUNICODE_IDNA_MAPPING_TABLE}"
         DEPENDS unicode_tablegen
         COMMENT "Generating all UCD tables from ${LIBUNICODE_UCD_DIR}"
         VERBATIM
@@ -199,6 +280,7 @@ add_library(unicode ${LIBUNICODE_LIB_MODE}
     convert.cpp
     emoji_segmenter.cpp
     grapheme_segmenter.cpp
+    idna.cpp
     normalization.cpp
     word_segmenter.cpp
     scan.cpp
@@ -211,6 +293,8 @@ add_library(unicode ${LIBUNICODE_LIB_MODE}
     codepoint_properties_data.h
     codepoint_properties_data.cpp
     codepoint_properties_names.cpp
+    idna_mapping_data.h
+    idna_mapping_data.cpp
 
     # auto-generated by mkcasetables.py
     case_normalization_data.h
@@ -229,6 +313,7 @@ set(public_headers
     convert.h
     emoji_segmenter.h
     grapheme_segmenter.h
+    idna.h
     intrinsics.h
     multistage_table_view.h
     normalization.h
@@ -275,6 +360,8 @@ add_custom_target(clean-generated
         "${CMAKE_CURRENT_SOURCE_DIR}/codepoint_properties_data.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/codepoint_properties_data.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/codepoint_properties_names.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/idna_mapping_data.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/idna_mapping_data.cpp"
     COMMENT "Removing all auto-generated UCD source files. Reconfigure to regenerate."
 )
 # }}}
@@ -342,6 +429,7 @@ if(LIBUNICODE_TESTING)
         convert_test.cpp
         emoji_segmenter_test.cpp
         grapheme_segmenter_test.cpp
+        idna_test.cpp
         normalization_test.cpp
         run_segmenter_test.cpp
         scan_test.cpp
@@ -364,7 +452,10 @@ if(LIBUNICODE_TESTING)
     endif()
 
     target_link_libraries(unicode_test unicode Catch2::Catch2WithMain)
-    target_compile_definitions(unicode_test PRIVATE LIBUNICODE_UCD_DIR="${LIBUNICODE_UCD_DIR}")
+    target_compile_definitions(unicode_test PRIVATE
+        LIBUNICODE_UCD_DIR="${LIBUNICODE_UCD_DIR}"
+        LIBUNICODE_IDNA_TEST_FILE="${LIBUNICODE_IDNA_TEST_FILE}"
+    )
     add_test(unicode_test unicode_test)
 endif()
 # }}}

@@ -36,6 +36,8 @@ struct LIBUNICODE_PACKED codepoint_properties
     Age age = Age::Unassigned;
     Indic_Conjunct_Break indic_conjunct_break = Indic_Conjunct_Break::None;
     Word_Break word_break = Word_Break::Other;
+    Bidi_Class bidi_class = Bidi_Class::Left_To_Right;     ///< UAX #9's Bidi_Class (DerivedBidiClass.txt).
+    Joining_Type joining_type = Joining_Type::Non_Joining; ///< Joining_Type (DerivedJoiningType.txt).
 
     static uint8_t constexpr FlagEmoji = 0x01;                // NOLINT(readability-identifier-naming)
     static uint8_t constexpr FlagEmojiPresentation = 0x02;    // NOLINT(readability-identifier-naming)

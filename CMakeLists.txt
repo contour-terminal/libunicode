@@ -6,7 +6,10 @@ cmake_policy(SET CMP0092 NEW)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-project(libunicode VERSION "0.9.5" LANGUAGES CXX)
+# 0.10.0 breaks the ABI: codepoint_properties grows from 11 to 13 bytes (Bidi_Class, Joining_Type), and
+# codepoint_properties::get() is inline, so code built against 0.9 reads the 0.10 tables wrongly. The
+# SOVERSION is MAJOR.MINOR, so the minor bump is what keeps the two from being mixed at run time.
+project(libunicode VERSION "0.10.0" LANGUAGES CXX)
 
 # Suppress CMake "unused variable" warning for CMAKE_TOOLCHAIN_FILE
 # when using presets that reference vcpkg.
@@ -96,6 +99,17 @@ set(LIBUNICODE_UCD_MD5 "aa35d214bbc24b3b8d07b96bb9db7dca")
 set(LIBUNICODE_UCD_ZIP_FILE "${LIBUNICODE_UCD_BASE_DIR}/ucd-${LIBUNICODE_UCD_VERSION}.zip")
 set(LIBUNICODE_UCD_DIR "${LIBUNICODE_UCD_BASE_DIR}/ucd-${LIBUNICODE_UCD_VERSION}" CACHE PATH "Path to UCD directory.")
 
+# UTS #46 (IDNA) data of the same Unicode version, published beside the UCD rather than inside UCD.zip.
+# IdnaMappingTable.txt feeds the tablegen; IdnaTestV2.txt is read by the conformance test only.
+set(LIBUNICODE_IDNA_DOWNLOAD_URL "https://www.unicode.org/Public/${LIBUNICODE_UCD_VERSION}/idna")
+# The hashes are those of Unicode 17.0.0; set them with -D when building another LIBUNICODE_UCD_VERSION.
+set(LIBUNICODE_IDNA_MAPPING_TABLE_SHA256 "87f05505dc026fdb2bff16132bdc68a8014675836882a9a2b1844540ad3be382"
+    CACHE STRING "Expected SHA-256 of IdnaMappingTable.txt.")
+set(LIBUNICODE_IDNA_TEST_SHA256 "beb5d0be20e896189b03209a82fdc34f06351502bbd4b8e2523583fc2954d9cf"
+    CACHE STRING "Expected SHA-256 of IdnaTestV2.txt.")
+set(LIBUNICODE_DOWNLOAD_TIMEOUT 300 CACHE STRING "Seconds after which a download of Unicode data gives up.")
+set(LIBUNICODE_IDNA_DIR "${LIBUNICODE_UCD_BASE_DIR}/idna-${LIBUNICODE_UCD_VERSION}" CACHE PATH "Path to the directory of IdnaMappingTable.txt and IdnaTestV2.txt.")
+
 # ----------------------------------------------------------------------------
 # code coverage
 
@@ -168,6 +182,7 @@ message(STATUS "Enable tablegen fast build:  ${LIBUNICODE_TABLEGEN_FASTBUILD}")
 message(STATUS "Using ccache:                ${USING_CCACHE_STRING}")
 message(STATUS "SIMD support:                ${LIBUNICODE_SIMD_IMPLEMENTATION}")
 message(STATUS "Using UCD directory:         ${LIBUNICODE_UCD_DIR}")
+message(STATUS "Using IDNA directory:        ${LIBUNICODE_IDNA_DIR}")
 message(STATUS "Enable clang-tidy:           ${ENABLE_TIDY} (${CMAKE_CXX_CLANG_TIDY})")
 message(STATUS "------------------------------------------------------------------------------")
 

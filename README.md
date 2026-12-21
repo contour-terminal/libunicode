@@ -15,6 +15,7 @@ The API naming conventions are chosen to look familiar to those using the C++ st
 - [x] grapheme segmentation (UTS algorithm)
 - [x] symbol/emoji segmentation (UTS algorithm)
 - [x] script segmentation [UTS 24](https://unicode.org/reports/tr24/)
+- [x] IDNA domain names to ASCII [UTS 46](https://unicode.org/reports/tr46/) (Nontransitional) and Punycode (RFC 3492)
 - [x] unit tests for most parts (wcwidth / segmentation)
 - [x] generic text run segmentation (top level segmentation API suitable for text shaping implementations)
 - [ ] word segmentation (UTS algorithm)
@@ -25,6 +26,7 @@ The API naming conventions are chosen to look familiar to those using the C++ st
 - [UTS 11](https://unicode.org/reports/tr11/) - character width
 - [UTS 24](https://unicode.org/reports/tr24/) - script property
 - [UTS 29](https://unicode.org/reports/tr29/) - text segmentation (grapheme cluster, word boundary)
+- [UTS 46](https://unicode.org/reports/tr46/) - IDNA compatibility processing
 - [UTS 51](https://unicode.org/reports/tr51/) - Emoji
 
 ### Integrate with your CMake project

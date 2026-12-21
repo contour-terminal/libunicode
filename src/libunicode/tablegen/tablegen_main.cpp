@@ -19,6 +19,7 @@
 
 #include "case_norm_generator.h"
 #include "enum_generator.h"
+#include "idna_generator.h"
 #include "multistage_generator.h"
 #include "ucd_api_generator.h"
 #include "ucd_parser.h"
@@ -49,27 +50,30 @@ void suppressWindowsDialogs() noexcept
 
 /// Unified UCD table generator.
 ///
-/// Usage: unicode_tablegen <UCD_DIR> <OUTPUT_DIR> [NAMESPACE]
+/// Usage: unicode_tablegen <UCD_DIR> <OUTPUT_DIR> <NAMESPACE> <IDNA_MAPPING_TABLE>
 ///
-/// Generates all 9 auto-generated source files from Unicode Character Database:
+/// Generates all 11 auto-generated source files from the Unicode Character Database and the
+/// UTS #46 IDNA mapping table:
 ///   - ucd_enums.h, ucd_ostream.h, ucd_fmt.h (enum definitions)
 ///   - ucd.h, ucd.cpp (range-based lookup tables)
 ///   - case_normalization_data.h (case mapping + normalization tables)
 ///   - codepoint_properties_data.h, codepoint_properties_data.cpp (multistage tables)
 ///   - codepoint_properties_names.cpp (character name tables)
+///   - idna_mapping_data.h, idna_mapping_data.cpp (UTS #46 mapping table)
 int main(int argc, char const* argv[])
 {
     suppressWindowsDialogs();
 
-    if (argc < 3)
+    if (argc < 5)
     {
-        std::cerr << "Usage: unicode_tablegen <UCD_DIR> <OUTPUT_DIR> [NAMESPACE]\n";
+        std::cerr << "Usage: unicode_tablegen <UCD_DIR> <OUTPUT_DIR> <NAMESPACE> <IDNA_MAPPING_TABLE>\n";
         return EXIT_FAILURE;
     }
 
     auto const ucdDir = std::string(argv[1]);
     auto const outputDir = std::string(argv[2]);
-    auto const namespaceName = (argc > 3) ? std::string(argv[3]) : std::string("unicode::precompiled");
+    auto const namespaceName = std::string(argv[3]);
+    auto const idnaMappingTable = std::string(argv[4]);
 
     try
     {
@@ -90,6 +94,9 @@ int main(int argc, char const* argv[])
 
         std::cout << "[tablegen] Generating multistage property tables...\n";
         tablegen::generateMultistageFiles(parser, outputDir, namespaceName);
+
+        std::cout << "[tablegen] Generating IDNA mapping table from: " << idnaMappingTable << "\n";
+        tablegen::generateIdnaFiles(idnaMappingTable, outputDir, namespaceName);
 
         auto const elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTime);
         std::cout << "[tablegen] Done in " << elapsed.count() << " ms.\n";
