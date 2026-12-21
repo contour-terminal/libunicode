@@ -119,6 +119,17 @@ TEST_CASE("case_mapping.to_lowercase_string", "[case_mapping]")
     CHECK(to_lowercase("CAFÉ"sv) == "café");
 }
 
+TEST_CASE("case_mapping.to_lowercase_final_sigma", "[case_mapping]")
+{
+    // Word-final capital sigma lowercases to final sigma (SpecialCasing.txt, Final_Sigma).
+    CHECK(to_lowercase("ΟΔΥΣΣΕΥΣ"sv) == "οδυσσευς");
+    CHECK(to_lowercase("ΟΔΥΣΣΕΥΣ ΣΟΦΟΣ"sv) == "οδυσσευς σοφος");
+    // Sigma not at the end of a word stays plain sigma.
+    CHECK(to_lowercase("ΣΑ"sv) == "σα");
+    // A lone sigma has no preceding cased letter, so it is not final.
+    CHECK(to_lowercase("Σ"sv) == "σ");
+}
+
 TEST_CASE("case_mapping.to_titlecase_string", "[case_mapping]")
 {
     CHECK(to_titlecase("hello world"sv) == "Hello World");
