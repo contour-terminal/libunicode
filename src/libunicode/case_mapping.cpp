@@ -201,13 +201,49 @@ std::u32string to_uppercase(std::u32string_view text)
     return result;
 }
 
+namespace
+{
+    // Final_Sigma condition from SpecialCasing.txt: the Σ at `index` is preceded by a cased letter
+    // (skipping case-ignorable characters) and not followed by a cased letter (skipping case-ignorable characters).
+    [[nodiscard]] bool is_final_sigma(std::u32string_view text, size_t index) noexcept
+    {
+        bool preceded_by_cased = false;
+        for (size_t i = index; i > 0;)
+        {
+            auto const cp = text[--i];
+            if (is_case_ignorable(cp))
+                continue;
+            preceded_by_cased = is_cased(cp);
+            break;
+        }
+        if (!preceded_by_cased)
+            return false;
+
+        for (size_t i = index + 1; i < text.size(); ++i)
+        {
+            auto const cp = text[i];
+            if (is_case_ignorable(cp))
+                continue;
+            return !is_cased(cp);
+        }
+        return true;
+    }
+} // namespace
+
 std::u32string to_lowercase(std::u32string_view text)
 {
     std::u32string result;
     result.reserve(text.size());
 
-    for (char32_t cp: text)
+    for (size_t index = 0; index < text.size(); ++index)
     {
+        auto const cp = text[index];
+        if (cp == U'\u03A3' && is_final_sigma(text, index))
+        {
+            result.push_back(U'\u03C2'); // GREEK SMALL LETTER FINAL SIGMA
+            continue;
+        }
+
         auto const mapping = full_lowercase(cp);
         if (mapping.is_identity())
             result.push_back(cp);
