@@ -18,10 +18,13 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -86,10 +89,12 @@ namespace
         uint8_t age = 0;
         uint8_t indic_conjunct_break = 3; // Default: Indic_Conjunct_Break::None
         uint8_t word_break = 18;          // Default: Word_Break::Other
+        uint8_t bidi_class = 8;           // Default: Bidi_Class::Left_To_Right
+        uint8_t joining_type = 3;         // Default: Joining_Type::Non_Joining
     };
 #pragma pack(pop)
 
-    static_assert(sizeof(CodepointRecord) == 11, "CodepointRecord must be exactly 11 bytes");
+    static_assert(sizeof(CodepointRecord) == 13, "CodepointRecord must be exactly 13 bytes");
 
     inline bool operator==(CodepointRecord const& a, CodepointRecord const& b) noexcept
     {
@@ -349,6 +354,8 @@ void generateMultistageFiles(UcdParser const& parser, std::string const& outputD
     auto const gcbIndex = buildPvaBasedIndex(findPva("Grapheme_Cluster_Break"), "Undefined");
     auto const incbIndex = buildPvaBasedIndex(findPva("Indic_Conjunct_Break"));
     auto const wbIndex = buildPvaBasedIndex(findPva("Word_Break"));
+    auto const bcIndex = buildPvaBasedIndex(findPva("Bidi_Class"));
+    auto const jtIndex = buildPvaBasedIndex(findPva("Joining_Type"));
 
     // Name vectors for output
     auto const scriptNames = buildScriptNames(parser.scripts());
@@ -397,6 +404,8 @@ void generateMultistageFiles(UcdParser const& parser, std::string const& outputD
         auto gcUnassigned = gcIndex.count("Unassigned") ? gcIndex.at("Unassigned") : uint8_t(0);
         auto incbNone = incbIndex.count("None") ? incbIndex.at("None") : uint8_t(3);
         auto wbOther = wbIndex.count("Other") ? wbIndex.at("Other") : uint8_t(18);
+        auto bcLeftToRight = bcIndex.at("Left_To_Right");
+        auto jtNonJoining = jtIndex.at("Non_Joining");
         for (auto& rec: records)
         {
             rec.script = scriptUnknown;
@@ -405,8 +414,28 @@ void generateMultistageFiles(UcdParser const& parser, std::string const& outputD
             rec.general_category = gcUnassigned;
             rec.indic_conjunct_break = incbNone;
             rec.word_break = wbOther;
+            rec.bidi_class = bcLeftToRight;
+            rec.joining_type = jtNonJoining;
         }
     }
+
+    // Bidi_Class and Joining_Type: the @missing defaults first, then the explicit values, in the
+    // order the parser keeps them, each overriding what came before it.
+    auto const assignRanges = [&](std::vector<PropertyRange> const& ranges,
+                                  std::map<std::string, uint8_t> const& index,
+                                  uint8_t CodepointRecord::* field,
+                                  std::string_view propertyName) {
+        for (auto const& r: ranges)
+        {
+            auto const it = index.find(r.property);
+            if (it == index.end())
+                throw std::runtime_error(std::format("Unknown {} value: {}", propertyName, r.property));
+            for (auto cp = r.first; cp <= r.last; ++cp)
+                records[static_cast<size_t>(cp)].*field = it->second;
+        }
+    };
+    assignRanges(parser.bidiClasses(), bcIndex, &CodepointRecord::bidi_class, "Bidi_Class");
+    assignRanges(parser.joiningTypes(), jtIndex, &CodepointRecord::joining_type, "Joining_Type");
 
     // Scripts
     for (auto const& r: parser.scripts())
@@ -698,7 +727,9 @@ void generateMultistageFiles(UcdParser const& parser, std::string const& outputD
              << "EmojiSegmentationCategory::" << escName(rec.emoji_segmentation_category) << ", "
              << "Age::" << (rec.age < ageNames.size() ? ageNames[rec.age] : "Unassigned") << ", "
              << "Indic_Conjunct_Break::" << reverseLookup(incbIndex, rec.indic_conjunct_break, "None") << ", "
-             << "Word_Break::" << reverseLookup(wbIndex, rec.word_break, "Other") << "},\n";
+             << "Word_Break::" << reverseLookup(wbIndex, rec.word_break, "Other") << ", "
+             << "Bidi_Class::" << reverseLookup(bcIndex, rec.bidi_class, "Left_To_Right") << ", "
+             << "Joining_Type::" << reverseLookup(jtIndex, rec.joining_type, "Non_Joining") << "},\n";
     }
     impl << "}};\n\n";
 

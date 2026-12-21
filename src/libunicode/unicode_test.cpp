@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <libunicode/codepoint_properties.h>
 #include <libunicode/ucd.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -43,4 +44,21 @@ TEST_CASE("script_extensions.stable_pointer", "[script_extensions]")
     REQUIRE(a.has_value());
     REQUIRE(b.has_value());
     CHECK(a->data() == b->data());
+}
+
+TEST_CASE("codepoint_properties.bidi_class_and_joining_type", "[codepoint_properties]")
+{
+    CHECK(codepoint_properties::get(U'a').bidi_class == Bidi_Class::Left_To_Right);
+    CHECK(codepoint_properties::get(U'1').bidi_class == Bidi_Class::European_Number);
+    CHECK(codepoint_properties::get(0x05D0).bidi_class == Bidi_Class::Right_To_Left);   // HEBREW LETTER ALEF
+    CHECK(codepoint_properties::get(0x0627).bidi_class == Bidi_Class::Arabic_Letter);   // ARABIC LETTER ALEF
+    CHECK(codepoint_properties::get(0x0661).bidi_class == Bidi_Class::Arabic_Number);   // ARABIC-INDIC DIGIT ONE
+    CHECK(codepoint_properties::get(0x0301).bidi_class == Bidi_Class::Nonspacing_Mark); // COMBINING ACUTE ACCENT
+    CHECK(codepoint_properties::get(0x05FF).bidi_class == Bidi_Class::Right_To_Left);   // unassigned, @missing default
+
+    CHECK(codepoint_properties::get(U'a').joining_type == Joining_Type::Non_Joining);
+    CHECK(codepoint_properties::get(0x0628).joining_type == Joining_Type::Dual_Joining);  // ARABIC LETTER BEH
+    CHECK(codepoint_properties::get(0x0627).joining_type == Joining_Type::Right_Joining); // ARABIC LETTER ALEF
+    CHECK(codepoint_properties::get(0x200D).joining_type == Joining_Type::Join_Causing);  // ZWJ
+    CHECK(codepoint_properties::get(0x0301).joining_type == Joining_Type::Transparent);
 }

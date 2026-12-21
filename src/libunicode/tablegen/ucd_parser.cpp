@@ -221,6 +221,8 @@ void UcdParser::parseAll()
     // Phase 4: Multistage tables
     loadDerivedAge();
     loadDerivedNames();
+    loadBidiClasses();
+    loadJoiningTypes();
 }
 
 // ---- Generic helpers ----
@@ -240,6 +242,35 @@ auto UcdParser::loadGenericProperties(std::string const& filename) const -> std:
     }
     std::sort(result.begin(), result.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
     return result;
+}
+
+auto UcdParser::loadPropertiesWithDefaults(std::string const& filename) const -> std::vector<PropertyRange>
+{
+    // "# @missing: 0590..05FF; Right_To_Left" gives the value of every code point in the range that
+    // no data line names. Later @missing lines override earlier ones, so they are kept in file order
+    // and precede the explicit assignments.
+    constexpr auto missingPrefix = std::string_view("# @missing:");
+    std::vector<PropertyRange> defaults;
+    std::vector<PropertyRange> assignments;
+    auto f = openFile(filename);
+    std::string line;
+    while (std::getline(f, line))
+    {
+        auto view = std::string_view(line);
+        if (view.starts_with(missingPrefix))
+        {
+            auto parsed = parseStandardLine(trim(view.substr(missingPrefix.size())));
+            if (parsed)
+                defaults.push_back({ parsed->first, parsed->last, std::string(firstWord(parsed->property)), {} });
+            continue;
+        }
+        auto parsed = parseStandardLine(view);
+        if (!parsed)
+            continue;
+        assignments.push_back({ parsed->first, parsed->last, std::string(firstWord(parsed->property)), {} });
+    }
+    defaults.insert(defaults.end(), assignments.begin(), assignments.end());
+    return defaults;
 }
 
 std::map<std::string, std::vector<PropertyRange>> UcdParser::loadGroupedProperties(std::string const& filename,
@@ -907,6 +938,18 @@ void UcdParser::loadDerivedNormalizationProps()
 void UcdParser::loadDerivedAge()
 {
     _ageRanges = loadGenericProperties(_ucdDir + "/DerivedAge.txt");
+}
+
+// ---- Bidi_Class and Joining_Type ----
+
+void UcdParser::loadBidiClasses()
+{
+    _bidiClasses = loadPropertiesWithDefaults(_ucdDir + "/extracted/DerivedBidiClass.txt");
+}
+
+void UcdParser::loadJoiningTypes()
+{
+    _joiningTypes = loadPropertiesWithDefaults(_ucdDir + "/extracted/DerivedJoiningType.txt");
 }
 
 // ---- Derived Names ----
