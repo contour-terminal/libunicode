@@ -96,6 +96,13 @@ set(LIBUNICODE_UCD_MD5 "aa35d214bbc24b3b8d07b96bb9db7dca")
 set(LIBUNICODE_UCD_ZIP_FILE "${LIBUNICODE_UCD_BASE_DIR}/ucd-${LIBUNICODE_UCD_VERSION}.zip")
 set(LIBUNICODE_UCD_DIR "${LIBUNICODE_UCD_BASE_DIR}/ucd-${LIBUNICODE_UCD_VERSION}" CACHE PATH "Path to UCD directory.")
 
+# UTS #46 (IDNA) data of the same Unicode version, published beside the UCD rather than inside UCD.zip.
+# IdnaMappingTable.txt feeds the tablegen; IdnaTestV2.txt is read by the conformance test only.
+set(LIBUNICODE_IDNA_DOWNLOAD_URL "https://www.unicode.org/Public/${LIBUNICODE_UCD_VERSION}/idna")
+set(LIBUNICODE_IDNA_MAPPING_TABLE_SHA256 "87f05505dc026fdb2bff16132bdc68a8014675836882a9a2b1844540ad3be382")
+set(LIBUNICODE_IDNA_TEST_SHA256 "beb5d0be20e896189b03209a82fdc34f06351502bbd4b8e2523583fc2954d9cf")
+set(LIBUNICODE_IDNA_DIR "${LIBUNICODE_UCD_BASE_DIR}/idna-${LIBUNICODE_UCD_VERSION}" CACHE PATH "Path to the directory of IdnaMappingTable.txt and IdnaTestV2.txt.")
+
 # ----------------------------------------------------------------------------
 # code coverage
 
@@ -168,6 +175,7 @@ message(STATUS "Enable tablegen fast build:  ${LIBUNICODE_TABLEGEN_FASTBUILD}")
 message(STATUS "Using ccache:                ${USING_CCACHE_STRING}")
 message(STATUS "SIMD support:                ${LIBUNICODE_SIMD_IMPLEMENTATION}")
 message(STATUS "Using UCD directory:         ${LIBUNICODE_UCD_DIR}")
+message(STATUS "Using IDNA directory:        ${LIBUNICODE_IDNA_DIR}")
 message(STATUS "Enable clang-tidy:           ${ENABLE_TIDY} (${CMAKE_CXX_CLANG_TIDY})")
 message(STATUS "------------------------------------------------------------------------------")
 
