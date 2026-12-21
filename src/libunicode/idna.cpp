@@ -278,7 +278,8 @@ idna_result<std::u32string, Punycode_Error> punycode_decode(std::string_view inp
             return Punycode_Error::Overflow;
         n = *advanced;
         i %= length;
-        if (!is_scalar_value(static_cast<char32_t>(n)) || n < InitialN)
+        // n starts at InitialN and only grows, so it never falls below the basic code points.
+        if (!is_scalar_value(static_cast<char32_t>(n)))
             return Punycode_Error::Invalid_Input;
         output.insert(output.begin() + static_cast<std::ptrdiff_t>(i), static_cast<char32_t>(n));
         ++i;

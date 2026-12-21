@@ -134,6 +134,10 @@ enum class Idna_Flag : uint8_t
 /// The input flags of UTS #46 ToASCII and Processing (Nontransitional only), and the input bounds.
 ///
 /// The defaults are those of the URL Standard's "domain to ASCII" with beStrict false.
+///
+/// The URL Standard's check for forbidden domain code points (such as U+0025 PERCENT SIGN or
+/// U+002F SOLIDUS), which it applies to ToASCII's result when UseSTD3ASCIIRules is off, is not part
+/// of UTS #46 and is not done here: a URL parser must apply it itself.
 struct idna_options
 {
     Idna_Flag check_hyphens = Idna_Flag::Off;           ///< CheckHyphens (V2, V3; V4 when off).
@@ -145,6 +149,9 @@ struct idna_options
 
     /// The longest input accepted, in code units (bytes of UTF-8, code points of UTF-32). A longer
     /// one is refused before anything is allocated.
+    ///
+    /// It is also the only bound on NFC normalization: its canonical ordering is an insertion sort,
+    /// quadratic in the length of a run of combining marks, and a run may be as long as the input.
     std::size_t max_input_length = 4096;
 
     /// The longest label accepted after mapping and normalization, in code points, and the longest
@@ -198,8 +205,9 @@ enum class Idna_Error : uint8_t
 ///
 /// Refuses an empty result (Empty_Domain_Name) whatever VerifyDnsLength says.
 /// With IgnoreInvalidPunycode, an "xn--" label that does not decode is passed through unchanged and
-/// is not validated further: UTS #46 leaves the label in place, and validating the undecoded label
-/// would refuse it as all-ASCII, making the flag meaningless.
+/// is not validated further. This is a deliberate deviation from UTS #46: it leaves the label in
+/// place too, but then records an error for it, because the label holds only ASCII code points
+/// (section 4, step 4), and following the letter would make the flag meaningless.
 /// @param domain The domain name, as code points.
 /// @param options The flags and bounds.
 /// @return The ASCII domain name, or the first error found.

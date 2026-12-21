@@ -10,28 +10,43 @@ function(ExtractZipArchive ZIP_FILE OUTPUT_DIR)
     endif()
 endfunction()
 
-# Downloads URL to FILE unless FILE is there already, and checks FILE's SHA-256 either way.
-# Sets RESULT_VAR to TRUE when FILE is present with the expected hash. Otherwise it sets FALSE and
-# leaves no file behind, so that the next configure tries again; whether that is fatal is the caller's.
-function(LibunicodeDownloadVerified URL FILE EXPECTED_SHA256 RESULT_VAR)
+# Downloads URL to FILE unless FILE is there already, and checks FILE's SHA-256 either way against the
+# value of the cache variable named SHA256_VAR.
+#
+# Sets RESULT_VAR to TRUE when FILE is present with the expected hash, and to FALSE when it is absent
+# and could not be downloaded (no network, say); whether that is fatal is the caller's. A file whose
+# hash is wrong is always fatal: a fresh download (FILE.part) is removed first, but a FILE that was
+# there already is left alone -- it may be the user's -- and the message says what to do about it.
+function(LibunicodeDownloadVerified URL FILE SHA256_VAR RESULT_VAR)
+    set(_expected "${${SHA256_VAR}}")
+    set(_file "${FILE}")
     if(NOT EXISTS "${FILE}")
-        file(DOWNLOAD "${URL}" "${FILE}.part" STATUS _status)
+        set(_file "${FILE}.part")
+        file(DOWNLOAD "${URL}" "${_file}" TIMEOUT ${LIBUNICODE_DOWNLOAD_TIMEOUT} STATUS _status)
         list(GET _status 0 _code)
         if(NOT _code EQUAL 0)
             list(GET _status 1 _message)
-            file(REMOVE "${FILE}.part")
+            file(REMOVE "${_file}")
             message(WARNING "[libunicode] Could not download ${URL}: ${_message}")
             set(${RESULT_VAR} FALSE PARENT_SCOPE)
             return()
         endif()
-        file(RENAME "${FILE}.part" "${FILE}")
     endif()
-    file(SHA256 "${FILE}" _actual)
-    if(NOT _actual STREQUAL EXPECTED_SHA256)
-        file(REMOVE "${FILE}")
-        message(WARNING "[libunicode] ${FILE} has SHA-256 ${_actual}, expected ${EXPECTED_SHA256}; removed.")
-        set(${RESULT_VAR} FALSE PARENT_SCOPE)
-        return()
+    file(SHA256 "${_file}" _actual)
+    if(NOT _actual STREQUAL _expected)
+        if(_file STREQUAL FILE)
+            message(FATAL_ERROR
+                "[libunicode] ${FILE} has SHA-256 ${_actual}, expected ${_expected}. "
+                "Replace it with the file from ${URL} (or delete it to download it again), or, if it is "
+                "the intended file, configure with -D${SHA256_VAR}=${_actual}.")
+        endif()
+        file(REMOVE "${_file}")
+        message(FATAL_ERROR
+            "[libunicode] ${URL} downloaded with SHA-256 ${_actual}, expected ${_expected}; the "
+            "download was discarded. If the published file is meant to differ, set ${SHA256_VAR}.")
+    endif()
+    if(NOT _file STREQUAL FILE)
+        file(RENAME "${_file}" "${FILE}")
     endif()
     set(${RESULT_VAR} TRUE PARENT_SCOPE)
 endfunction()
@@ -104,19 +119,34 @@ endif()
 if(LIBUNICODE_HAS_PREGENERATED_FILES)
     message(STATUS "[libunicode] All generated source files found; skipping UCD download and code generation.")
 else()
+    # The UCD and the IDNA Mapping Table are both needed to generate the tables, so each one that is
+    # neither on disk nor downloadable fails the configure the same way: with a message naming the
+    # cache variable that points at a local copy.
     if(NOT IS_DIRECTORY "${LIBUNICODE_UCD_DIR}")
         if(NOT EXISTS "${LIBUNICODE_UCD_ZIP_FILE}")
-            file(DOWNLOAD ${LIBUNICODE_UCD_ZIP_DOWNLOAD_URL} ${LIBUNICODE_UCD_ZIP_FILE} SHOW_PROGRESS STATUS LIBUNICODE_UCD_ZIP_DOWNLOAD_STATUS EXPECTED_MD5 ${LIBUNICODE_UCD_MD5})
+            file(DOWNLOAD ${LIBUNICODE_UCD_ZIP_DOWNLOAD_URL} ${LIBUNICODE_UCD_ZIP_FILE} SHOW_PROGRESS
+                 TIMEOUT ${LIBUNICODE_DOWNLOAD_TIMEOUT}
+                 STATUS LIBUNICODE_UCD_ZIP_DOWNLOAD_STATUS EXPECTED_MD5 ${LIBUNICODE_UCD_MD5})
+            list(GET LIBUNICODE_UCD_ZIP_DOWNLOAD_STATUS 0 _code)
+            if(NOT _code EQUAL 0)
+                list(GET LIBUNICODE_UCD_ZIP_DOWNLOAD_STATUS 1 _message)
+                file(REMOVE "${LIBUNICODE_UCD_ZIP_FILE}")
+                message(FATAL_ERROR
+                    "[libunicode] Could not download ${LIBUNICODE_UCD_ZIP_DOWNLOAD_URL}: ${_message}. "
+                    "The UCD is required to generate the tables; set LIBUNICODE_UCD_DIR to an extracted copy.")
+            endif()
         endif()
         ExtractZipArchive("${LIBUNICODE_UCD_ZIP_FILE}" "${LIBUNICODE_UCD_DIR}")
     endif()
     set(LIBUNICODE_IDNA_MAPPING_TABLE "${LIBUNICODE_IDNA_DIR}/IdnaMappingTable.txt")
     LibunicodeDownloadVerified("${LIBUNICODE_IDNA_DOWNLOAD_URL}/IdnaMappingTable.txt"
                                "${LIBUNICODE_IDNA_MAPPING_TABLE}"
-                               "${LIBUNICODE_IDNA_MAPPING_TABLE_SHA256}"
+                               LIBUNICODE_IDNA_MAPPING_TABLE_SHA256
                                _LIBUNICODE_HAVE_IDNA_MAPPING_TABLE)
     if(NOT _LIBUNICODE_HAVE_IDNA_MAPPING_TABLE)
-        message(FATAL_ERROR "[libunicode] IdnaMappingTable.txt is required to generate the IDNA tables.")
+        message(FATAL_ERROR
+            "[libunicode] IdnaMappingTable.txt is required to generate the IDNA tables; set "
+            "LIBUNICODE_IDNA_DIR to a directory holding a copy.")
     endif()
 endif()
 
@@ -126,7 +156,7 @@ set(LIBUNICODE_IDNA_TEST_FILE "")
 if(LIBUNICODE_TESTING)
     LibunicodeDownloadVerified("${LIBUNICODE_IDNA_DOWNLOAD_URL}/IdnaTestV2.txt"
                                "${LIBUNICODE_IDNA_DIR}/IdnaTestV2.txt"
-                               "${LIBUNICODE_IDNA_TEST_SHA256}"
+                               LIBUNICODE_IDNA_TEST_SHA256
                                _LIBUNICODE_HAVE_IDNA_TEST)
     if(_LIBUNICODE_HAVE_IDNA_TEST)
         set(LIBUNICODE_IDNA_TEST_FILE "${LIBUNICODE_IDNA_DIR}/IdnaTestV2.txt")
